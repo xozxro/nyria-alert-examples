@@ -1,0 +1,37 @@
+//@version=6
+// SMA cross strategy that sends Nyria JSON alerts.
+//
+// Setup: add the script to a chart, create ONE alert on it, choose "Order fills only",
+// put this in the Message box, tick "Webhook URL" and paste the URL from the strategy's
+// Integration tab in Nyria:
+//
+//     {{strategy.order.alert_message}}
+//
+// Each order then sends the message its own strategy.entry / strategy.close call set.
+// Nyria sizes the order from the bot's settings, so no quantity goes in the message.
+strategy("Nyria SMA cross", overlay=true, pyramiding=0, default_qty_type=strategy.percent_of_equity, default_qty_value=100)
+
+fastLen = input.int(9,  "Fast SMA", minval=1)
+slowLen = input.int(21, "Slow SMA", minval=2)
+
+// Builds the JSON Nyria reads. syminfo.ticker is joined in as text because
+// TradingView only fills its own {{placeholders}}, not Pine variables.
+nyria(act, dir) =>
+    '{"action":"' + act + '","instrument":"' + syminfo.ticker + '","direction":"' + dir + '"}'
+
+fast = ta.sma(close, fastLen)
+slow = ta.sma(close, slowLen)
+plot(fast, "Fast", color.new(color.teal, 0))
+plot(slow, "Slow", color.new(color.orange, 0))
+
+longSignal  = ta.crossover(fast, slow)
+exitSignal  = ta.crossunder(fast, slow)
+
+// Entry: {"action":"OPEN","instrument":"SPY","direction":"LONG"}
+if longSignal
+    strategy.entry("Long", strategy.long, alert_message=nyria("OPEN", "LONG"))
+
+// Exit: {"action":"CLOSE","instrument":"SPY","direction":"LONG"}
+// Close on exit alerts has to be on for the long side in the Nyria strategy.
+if exitSignal
+    strategy.close("Long", alert_message=nyria("CLOSE", "LONG"))
